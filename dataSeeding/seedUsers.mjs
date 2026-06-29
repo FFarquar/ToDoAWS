@@ -1,7 +1,6 @@
 // Run: node dataSeeding/seedUsers.mjs
 // Seeds admin and regular user accounts into the staging DynamoDB table.
 // Requires AWS credentials with DynamoDB write access.
-// Password for all seeded users: password123
 
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
@@ -19,8 +18,8 @@ const users = [
     loginID: 'Dean_P',
     role: 'ADMIN',
     active: true,
-    // bcrypt hash for "password123"
-    passwordHash: '$2a$10$FXXV8JUy.YhZEQs2V.Wv/O75bxhdRHC2gq3SvCGOAkfZtylDp9xni',
+    // bcrypt hash for "Password123"
+    passwordHash: '$2a$10$KguVaORKEE11sGLzBaTVPeWQ/s9nb07vve9sygfAa.mWW/Byfscgi',
     createdDate: new Date().toISOString(),
   },
   {
@@ -30,7 +29,8 @@ const users = [
     loginID: 'Jenny_P',
     role: 'USER',
     active: true,
-    passwordHash: '$2a$10$FXXV8JUy.YhZEQs2V.Wv/O75bxhdRHC2gq3SvCGOAkfZtylDp9xni',
+    // bcrypt hash for "Password456"
+    passwordHash: '$2a$10$4jkSThIrevEuTZX0ERpAtO83mJ9Nctz6sCgg.J56wnSL4cCjvLuQC',
     createdDate: new Date().toISOString(),
   },
 ];
