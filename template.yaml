@@ -1,0 +1,368 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description: ToDoAWS - Todo List Application
+
+Transform:
+  - AWS::Serverless-2016-10-31
+
+Globals:
+  Function:
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref ToDoTable
+        AUTH_SECRET: !Sub "${AWS::StackName}-auth-secret-2026"
+
+Parameters:
+  StageName:
+    Type: String
+    Default: Stage
+    Description: "The deployment stage name passed from your branch workflow"
+
+Resources:
+
+  # =========================
+  # HTTP API
+  # =========================
+  ToDoApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      Description: "ToDoAWS HTTP API"
+
+      CorsConfiguration:
+        AllowOrigins:
+          - https://ffarquar.github.io
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-Amz-Date
+          - X-Api-Key
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        MaxAge: 600
+
+      Auth:
+        DefaultAuthorizer: LambdaTokenAuthorizer
+        Authorizers:
+          LambdaTokenAuthorizer:
+            FunctionArn: !GetAtt AuthorizerFunction.Arn
+            AuthorizerPayloadFormatVersion: "1.0"
+            AuthorizerResultTtlInSeconds: 0
+            Identity:
+              Headers:
+                - Authorization
+
+  # =========================
+  # LISTS
+  # =========================
+
+  ListsListFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/lists/lists-list.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        GetLists:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists
+            Method: GET
+
+  ListCreateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/lists/lists-create.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        PostList:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists
+            Method: POST
+
+  ListUpdateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/lists/lists-update.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        PutList:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists/{listId}
+            Method: PUT
+
+  ListDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/lists/lists-delete.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        DeleteList:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists/{listId}
+            Method: DELETE
+
+  # =========================
+  # ITEMS
+  # =========================
+
+  ItemsListFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/items/items-list.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        GetItems:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists/{listId}/items
+            Method: GET
+
+  ItemCreateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/items/items-create.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        PostItem:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists/{listId}/items
+            Method: POST
+
+  ItemUpdateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/items/items-update.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        PutItem:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists/{listId}/items/{itemId}
+            Method: PUT
+
+  ItemDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/items/items-delete.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        DeleteItem:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /lists/{listId}/items/{itemId}
+            Method: DELETE
+
+  # =========================
+  # LOGIN (PUBLIC)
+  # =========================
+
+  LoginFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/login.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        LoginUser:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /login
+            Method: POST
+            Auth:
+              Authorizer: NONE
+
+  # =========================
+  # AUTHORIZER
+  # =========================
+
+  AuthorizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/authorizer.handler
+      Runtime: nodejs24.x
+
+  AuthorizerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt AuthorizerFunction.Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ToDoApi}/*"
+
+  # =========================
+  # ADMIN USER MANAGEMENT
+  # =========================
+
+  AdminUsersListFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/admin/users-list.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        GetAdminUsers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /admin/users
+            Method: GET
+
+  AdminUsersCreateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/admin/users-create.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        PostAdminUser:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /admin/users
+            Method: POST
+
+  AdminUsersUpdateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/admin/users-update.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        PutAdminUser:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /admin/users/{loginID}
+            Method: PUT
+
+  AdminUsersPasswordFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/admin/users-password.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        PutAdminUserPassword:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /admin/users/{loginID}/password
+            Method: PUT
+
+  AdminUsersDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/admin/users-delete.handler
+      Runtime: nodejs24.x
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ToDoTable
+      Events:
+        DeleteAdminUser:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ToDoApi
+            Path: /admin/users/{loginID}
+            Method: DELETE
+
+  # =========================
+  # DYNAMODB
+  # =========================
+
+  ToDoTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Data"
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+      SSESpecification:
+        SSEEnabled: true
+
+      Tags:
+        - Key: Application
+          Value: ToDoAWS
+
+Outputs:
+  WebEndpoint:
+    Description: "API Gateway endpoint URL"
+    Value: !Sub "https://${ToDoApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${StageName}/"
